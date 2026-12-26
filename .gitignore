@@ -1,0 +1,36 @@
+# Python runtime & local backend
+*.py[cod]
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments & local Windows runtime
+venv/
+.venv/
+runtime/
+ComfyUI/
+tmp/
+
+# Downloaded AI models & weights (managed on-demand by the app)
+models/*
+!models/.gitkeep
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.bin
+*.gguf
+
+# User-generated characters, turnarounds & 3D GLBs
+output/*
+!output/.gitkeep
+
+# Build / portable release outputs
+dist/
+build/
+*.zip
+*.exe
+*.log
+.env

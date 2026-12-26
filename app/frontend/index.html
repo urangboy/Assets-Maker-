@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LowPoly Character Creator</title>
+  <meta name="description" content="100% local AI low-poly 3D game character studio — Image/Text to LowPoly, Turnarounds, Auto-Rigging & Godot-Ready GLB." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,2 25,8 25,20 14,26 3,20 3,8' fill='%232A6F68'/%3E%3Cpolygon points='14,2 25,8 14,14' fill='%233B8D84'/%3E%3Cpolygon points='14,14 25,20 14,26' fill='%23D96B43'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/static/vendor/three/three.module.min.js",
+        "three/addons/": "/static/vendor/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+            <polygon points="14,2 25,8 25,20 14,26 3,20 3,8" fill="#2A6F68"/>
+            <polygon points="14,2 25,8 14,14" fill="#3B8D84"/>
+            <polygon points="14,2 3,8 14,14" fill="#63ACA3"/>
+            <polygon points="14,14 25,20 14,26" fill="#D96B43"/>
+            <polygon points="14,14 3,20 14,26" fill="#1F5650"/>
+          </svg>
+        </div>
+        <div>
+          <h1>LowPoly Character Creator</h1>
+          <span class="subtitle">100% Local GPU Studio &middot; Commercial-Safe Models &middot; Godot-Ready GLB</span>
+        </div>
+      </div>
+
+      <div class="status-cluster">
+        <div class="hw-pill" id="hwBadge" title="Detected local graphics card">Detecting GPU...</div>
+        <div class="engine-pill" id="engineBadge">Checking ComfyUI...</div>
+        <button class="btn-secondary btn-sm" id="openModelsBtn" type="button">Models &amp; Quality</button>
+      </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="Studio Modes">
+      <button class="tab-btn active" data-tab="image" role="tab" aria-selected="true" id="tabImageBtn">Image to LowPoly</button>
+      <button class="tab-btn" data-tab="text" role="tab" aria-selected="false" id="tabTextBtn">Text to LowPoly</button>
+      <button class="tab-btn" data-tab="viewer3d" role="tab" aria-selected="false" id="tab3dBtn">3D + Rig Viewer</button>
+      <button class="tab-btn" data-tab="history" role="tab" aria-selected="false" id="tabHistoryBtn">History Gallery</button>
+    </nav>
+
+    <div id="globalAlert" class="alert-banner hidden" role="status"></div>
+
+    <!-- MAIN STUDIO WORKSPACE (Image & Text tabs share the crisp two-column studio layout) -->
+    <main class="workspace" id="studioWorkspace">
+      <section class="controls-panel" aria-label="Character Controls">
+        <!-- Quality Tier Picker -->
+        <div class="panel-block">
+          <div class="block-header">
+            <label for="tierSelect">Quality Tier (Auto-detected for your PC)</label>
+            <span class="tier-status-chip" id="tierStatusChip">Checking...</span>
+          </div>
+          <select id="tierSelect" class="select-input"></select>
+          <div class="tier-meta" id="tierMeta"></div>
+          <div class="tier-actions">
+            <button id="downloadTierBtn" class="btn-secondary btn-sm" type="button">Download Selected Model</button>
+            <button id="cancelDownloadBtn" class="btn-ghost btn-sm hidden" type="button">Pause</button>
+          </div>
+          <div id="downloadBarWrap" class="progress-wrap hidden">
+            <div class="progress-track"><div id="downloadBarFill" class="progress-fill" style="width:0%"></div></div>
+            <div id="downloadBarText" class="progress-label"></div>
+          </div>
+        </div>
+
+        <!-- IMAGE MODE CONTROLS -->
+        <div id="imageModeFields" class="panel-block">
+          <div class="block-header">
+            <label>1. Upload Character Image</label>
+            <button type="button" class="link-btn" id="loadSampleInputBtn">Use test character</button>
+          </div>
+          <div class="dropzone" id="charDropzone">
+            <input type="file" id="charFileInput" accept="image/png,image/jpeg,image/webp" />
+            <div class="dropzone-inner" id="charDropInner">
+              <strong>Drop photo or render here</strong>
+              <span>or click to choose PNG / JPG</span>
+            </div>
+            <img id="charThumb" class="thumb-preview hidden" alt="Uploaded character input" />
+          </div>
+
+          <label for="imageExtraPrompt" class="field-label">Optional extra details</label>
+          <input id="imageExtraPrompt" class="text-input" type="text" placeholder="e.g. keep leather satchel, soft pastel tunic, A-pose" />
+
+          <div class="slider-row">
+            <div class="slider-label-row">
+              <label for="keepOriginalSlider">Keep Original (Pose &amp; Outfit)</label>
+              <span id="keepOriginalVal">65%</span>
+            </div>
+            <input id="keepOriginalSlider" type="range" min="15" max="95" value="65" />
+          </div>
+        </div>
+
+        <!-- TEXT MODE CONTROLS -->
+        <div id="textModeFields" class="panel-block hidden">
+          <div class="block-header">
+            <label for="textPromptInput">Describe Your Character</label>
+          </div>
+          <textarea id="textPromptInput" class="textarea-input" rows="3">female demon farmer, horns, simple medieval kurta, rope belt</textarea>
+          <div class="preset-chips">
+            <button type="button" class="chip-btn" data-prompt="female demon farmer, horns, simple medieval kurta, rope belt">Demon Farmer</button>
+            <button type="button" class="chip-btn" data-prompt="young forest ranger, leafy cloak, leather boots, quiver on back">Forest Ranger</button>
+            <button type="button" class="chip-btn" data-prompt="clockwork blacksmith apprentice, brass goggles, linen apron, heavy boots">Blacksmith</button>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="enforceAposeCheck" checked />
+            <span>Lock clean A-pose (recommended for 3D rigging)</span>
+          </label>
+        </div>
+
+        <!-- SHARED STYLE REFERENCE + STRENGTH + SEED -->
+        <div class="panel-block">
+          <div class="block-header">
+            <label>Style Reference (Optional &mdash; Style Only)</label>
+            <button type="button" class="link-btn hidden" id="clearStyleBtn">Clear</button>
+          </div>
+          <p class="helper-text">Copies only faceted shading, colours &amp; proportions. Never copies face or outfit.</p>
+          <div class="dropzone dropzone-compact" id="styleDropzone">
+            <input type="file" id="styleFileInput" accept="image/png,image/jpeg,image/webp" />
+            <div class="dropzone-inner" id="styleDropInner">
+              <span>Click or drop low-poly style reference</span>
+            </div>
+            <img id="styleThumb" class="thumb-preview hidden" alt="Style reference image" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label-row">
+              <label for="styleStrengthSlider">Style Strength (Facets &amp; Flat Shading)</label>
+              <span id="styleStrengthVal">78%</span>
+            </div>
+            <input id="styleStrengthSlider" type="range" min="10" max="100" value="78" />
+          </div>
+
+          <div class="seed-row">
+            <div class="seed-input-wrap">
+              <label for="seedInput" class="field-label">Seed</label>
+              <input id="seedInput" class="text-input" type="number" value="42819" min="0" />
+            </div>
+            <button id="randomSeedBtn" class="btn-secondary btn-sm" type="button">Random</button>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="lockSeedCheck" checked />
+              <span>Lock</span>
+            </label>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="transparentBgCheck" />
+            <span>Export with Transparent Background (PNG)</span>
+          </label>
+
+          <button id="generateBtn" class="btn-primary btn-lg" type="button">Generate LowPoly Character</button>
+        </div>
+
+        <!-- CHARACTER CREATOR CONTROLS -->
+        <div class="panel-block" id="creatorControlsBlock">
+          <div class="block-header">
+            <label>Character Creator Controls (Locked-Seed Edit)</label>
+          </div>
+          <p class="helper-text">Tweak traits after generating while keeping your character identity.</p>
+
+          <div class="creator-grid">
+            <div>
+              <label for="hairStyleSelect" class="field-label">Hair Style</label>
+              <select id="hairStyleSelect" class="select-input">
+                <option value="keep">Keep Original</option>
+                <option value="short">Short Crop</option>
+                <option value="long">Long Flowing</option>
+                <option value="bob">Geometric Bob</option>
+                <option value="ponytail">Ponytail</option>
+                <option value="braids">Twin Braids</option>
+                <option value="mohawk">Mohawk</option>
+                <option value="bald">Bald</option>
+              </select>
+            </div>
+            <div>
+              <label for="speciesLowerSelect" class="field-label">Species Lower Body</label>
+              <select id="speciesLowerSelect" class="select-input">
+                <option value="human">Human Legs</option>
+                <option value="cow">Cow (Hooves)</option>
+                <option value="goat">Goat (Satyr)</option>
+                <option value="chicken">Chicken (Avian)</option>
+                <option value="centaur">Horse Centaur-Style</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="color-grid">
+            <div>
+              <label for="hairColorInput" class="field-label">Hair Colour</label>
+              <input id="hairColorInput" class="text-input" type="text" placeholder="e.g. pastel silver" />
+            </div>
+            <div>
+              <label for="skinColorInput" class="field-label">Skin Colour</label>
+              <input id="skinColorInput" class="text-input" type="text" placeholder="e.g. coral red" />
+            </div>
+            <div>
+              <label for="outfitColorInput" class="field-label">Outfit Colour</label>
+              <input id="outfitColorInput" class="text-input" type="text" placeholder="e.g. sage green" />
+            </div>
+          </div>
+
+          <div class="toggle-pair">
+            <label class="checkbox-pill"><input type="checkbox" id="hornsCheck" /><span>Horns On</span></label>
+            <label class="checkbox-pill"><input type="checkbox" id="tailCheck" /><span>Tail On</span></label>
+          </div>
+
+          <button id="applyEditsBtn" class="btn-secondary btn-full" type="button">Regenerate with Edits (Locked Seed)</button>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: BEFORE/AFTER PREVIEW, TURNAROUND & PHASE 2 3D+RIG -->
+      <section class="preview-panel" aria-label="Preview and Exports">
+        <div class="preview-toolbar">
+          <div class="preview-title-group">
+            <h2>Character Preview</h2>
+            <span class="locked-style-tag">Locked Style: Faceted Pastel Low-Poly A-Pose</span>
+          </div>
+          <div class="preview-view-pills">
+            <button type="button" class="pill-btn active" id="viewCompareBtn">Before / After</button>
+            <button type="button" class="pill-btn" id="viewAfterBtn">Result Only</button>
+            <label class="checkbox-pill"><input type="checkbox" id="checkerBgToggle" /><span>Alpha Grid</span></label>
+          </div>
+        </div>
+
+        <div id="genProgressWrap" class="progress-wrap hidden">
+          <div class="progress-track"><div id="genProgressFill" class="progress-fill" style="width:0%"></div></div>
+          <div id="genProgressText" class="progress-label">Waiting...</div>
+        </div>
+
+        <div class="stage-card" id="stageCard">
+          <div class="compare-container" id="compareContainer">
+            <div class="stage-placeholder" id="stagePlaceholder">
+              <div class="placeholder-art">
+                <svg viewBox="0 0 120 120" width="96" height="96" fill="none">
+                  <polygon points="60,12 76,24 72,42 48,42 44,24" fill="#D9B9AE"/>
+                  <polygon points="44,46 76,46 84,82 36,82" fill="#9BBFB1"/>
+                  <polygon points="44,46 22,74 30,80 44,58" fill="#D9B9AE"/>
+                  <polygon points="76,46 98,74 90,80 76,58" fill="#D9B9AE"/>
+                  <polygon points="42,82 56,82 54,112 40,112" fill="#7D8BA5"/>
+                  <polygon points="64,82 78,82 80,112 66,112" fill="#7D8BA5"/>
+                </svg>
+              </div>
+              <h3>Ready to create your low-poly character</h3>
+              <p>Upload a character photo or type a text prompt on the left, then press <strong>Generate LowPoly Character</strong>.</p>
+            </div>
+            <img id="beforeImg" class="stage-img before-layer hidden" alt="Before character image" />
+            <div id="afterLayer" class="after-layer hidden">
+              <img id="afterImg" class="stage-img" alt="Generated low-poly character" />
+            </div>
+            <input id="compareSlider" class="compare-range hidden" type="range" min="0" max="100" value="50" aria-label="Before and after comparison slider" />
+            <div id="compareDivider" class="compare-divider hidden"></div>
+          </div>
+        </div>
+
+        <div class="export-bar">
+          <button id="savePngBtn" class="btn-secondary" type="button" disabled>Save PNG</button>
+          <button id="saveTransparentBtn" class="btn-secondary" type="button" disabled>Save Transparent PNG</button>
+          <button id="turnaroundBtn" class="btn-secondary" type="button" disabled>Generate Turnaround (Front / Side / Back)</button>
+          <div class="rig3d-group">
+            <select id="tier3dSelect" class="select-input select-compact" aria-label="3D and Rig Quality Tier"></select>
+            <button id="make3dBtn" class="btn-accent" type="button" disabled>Make 3D + Rig (GLB)</button>
+          </div>
+        </div>
+
+        <!-- TURNAROUND STRIP -->
+        <div id="turnaroundSection" class="turnaround-card hidden">
+          <div class="block-header">
+            <h3>3-View Turnaround (Front / Side / Back)</h3>
+            <a id="downloadSheetLink" class="btn-secondary btn-sm" download="turnaround_sheet.png">Download Full Sheet</a>
+          </div>
+          <div class="turnaround-grid">
+            <figure><img id="turnFrontImg" alt="Front turnaround view" /><figcaption>Front</figcaption></figure>
+            <figure><img id="turnSideImg" alt="Side turnaround view" /><figcaption>Side</figcaption></figure>
+            <figure><img id="turnBackImg" alt="Back turnaround view" /><figcaption>Back</figcaption></figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- PHASE 2: INTERACTIVE 3D + RIG VIEWER TAB -->
+    <section id="viewer3dSection" class="viewer-page hidden" aria-label="3D Model and Rigging Viewer">
+      <div class="viewer-layout">
+        <div class="viewer-canvas-wrap">
+          <canvas id="threeCanvas"></canvas>
+          <div class="viewer-overlay-top">
+            <span class="viewer-badge" id="viewerModelBadge">No GLB loaded yet</span>
+            <button id="testSample3dBtn" class="btn-secondary btn-sm" type="button">Rig &amp; Preview Sample Low-Poly Character</button>
+          </div>
+          <div class="viewer-controls-bar">
+            <button type="button" class="btn-primary btn-sm" id="playIdleBtn">Play Idle</button>
+            <button type="button" class="btn-primary btn-sm" id="playWalkBtn">Play Walk</button>
+            <button type="button" class="btn-secondary btn-sm" id="poseRestBtn">A-Pose Rest</button>
+            <button type="button" class="btn-secondary btn-sm" id="toggleWireframeBtn">Wireframe Triangles</button>
+            <button type="button" class="btn-secondary btn-sm" id="toggleSkeletonBtn">Show Skeleton</button>
+            <a id="downloadGlbLink" class="btn-accent btn-sm hidden" download="character_godot_rigged.glb">Download Godot GLB</a>
+          </div>
+        </div>
+
+        <aside class="viewer-sidebar">
+          <h3>Export Verification (Godot-Ready)</h3>
+          <p class="helper-text">Commercial-safe pipeline: TRELLIS.2 (MIT) + UniRig / Mesh2Motion-style A-Pose Auto-Rig (MIT/CC0). Zero Hunyuan3D, zero Pixal3D, zero Draco compression.</p>
+          <dl class="stats-list" id="glbStatsList">
+            <dt>Status</dt><dd>Waiting for 3D character...</dd>
+            <dt>Triangles</dt><dd>&mdash;</dd>
+            <dt>Humanoid Bones</dt><dd>&mdash;</dd>
+            <dt>Animations</dt><dd>&mdash;</dd>
+            <dt>Compression</dt><dd>&mdash;</dd>
+            <dt>Rigging Engine</dt><dd>&mdash;</dd>
+          </dl>
+          <div class="godot-tip">
+            <strong>How to use in Godot 4:</strong>
+            <ol>
+              <li>Drop the exported <code>.glb</code> into your Godot <code>res://characters/</code> folder.</li>
+              <li>Open the scene &mdash; <code>Skeleton3D</code> and <code>AnimationPlayer</code> appear automatically.</li>
+              <li>Play <code>Idle</code> and <code>Walk</code> directly in-engine!</li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- HISTORY GALLERY TAB -->
+    <section id="historySection" class="history-page hidden" aria-label="Generated Character History">
+      <div class="history-header">
+        <div>
+          <h2>Saved Character History</h2>
+          <p class="helper-text">All outputs are saved locally in the <code>output/</code> folder with date-time names.</p>
+        </div>
+        <button id="refreshHistoryBtn" class="btn-secondary btn-sm" type="button">Refresh</button>
+      </div>
+      <div id="historyGrid" class="history-grid"></div>
+    </section>
+
+    <!-- MODELS & QUALITY MODAL -->
+    <dialog id="modelsModal" class="modal-dialog">
+      <div class="modal-head">
+        <h2>Local Models &amp; Quality Tiers (Commercial-Safe)</h2>
+        <button id="closeModelsBtn" class="btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <p class="helper-text">Models are downloaded only when you select and download a tier. All selected models allow commercial indie/Steam game releases.</p>
+      <div id="modelsModalBody" class="models-modal-body"></div>
+    </dialog>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
