@@ -21,8 +21,10 @@ from .comfy_client import (
     ComfyUIOOMError,
     ComfyUIUnavailableError,
 )
+from .comfy_launcher import read_log_tail, spawn_comfyui_window, stop_comfyui
 from .config import (
     ASSETS_DIR,
+    COMFY_LOG_FILE,
     FRONTEND_DIR,
     OUTPUT_DIR,
     build_character_prompt,
@@ -185,10 +187,13 @@ async def index() -> FileResponse:
 async def get_state() -> dict[str, Any]:
     hw = detect_hardware()
     comfy_stats = await comfy.health()
+    comfy_running = comfy_stats is not None
     return {
         "version": __version__,
         "hardware": hw.to_dict(),
-        "comfy_running": comfy_stats is not None,
+        "comfy_running": comfy_running,
+        "comfy_log_path": "logs/comfyui.log",
+        "comfy_log_tail": [] if comfy_running else read_log_tail(COMFY_LOG_FILE, lines=10),
         "recommended_2d_tier": hw.recommended_2d_tier,
         "recommended_3d_tier": hw.recommended_3d_tier,
         "tiers_2d": {k: v.to_dict() for k, v in TIERS_2D.items()},
@@ -198,6 +203,32 @@ async def get_state() -> dict[str, Any]:
             "character_input": "/assets/samples/sample_character_input.png",
             "style_ref": "/assets/samples/sample_lowpoly_style_ref.png",
         },
+    }
+
+
+@app.get("/api/comfy/logs")
+async def get_comfy_logs(lines: int = 10) -> dict[str, Any]:
+    clamped = max(1, min(200, int(lines)))
+    return {
+        "path": "logs/comfyui.log",
+        "exists": COMFY_LOG_FILE.exists(),
+        "lines": read_log_tail(COMFY_LOG_FILE, lines=clamped),
+    }
+
+
+@app.post("/api/comfy/restart")
+async def restart_comfyui() -> dict[str, Any]:
+    hw = detect_hardware()
+    try:
+        stop_comfyui()
+        pid = spawn_comfyui_window(vram_flag=hw.comfy_vram_mode)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to restart ComfyUI: {exc}") from exc
+    return {
+        "started": True,
+        "pid": pid,
+        "vram_flag": hw.comfy_vram_mode,
+        "log_path": "logs/comfyui.log",
     }
 
 

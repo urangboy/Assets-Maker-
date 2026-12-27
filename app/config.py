@@ -13,6 +13,11 @@ OUTPUT_DIR = Path(os.environ.get("LPCC_OUTPUT_DIR", ROOT_DIR / "output"))
 RUNTIME_DIR = Path(os.environ.get("LPCC_RUNTIME_DIR", ROOT_DIR / "runtime"))
 ASSETS_DIR = ROOT_DIR / "assets"
 SAMPLES_DIR = ASSETS_DIR / "samples"
+LOGS_DIR = Path(os.environ.get("LPCC_LOGS_DIR", ROOT_DIR / "logs"))
+COMFY_LOG_FILE = LOGS_DIR / "comfyui.log"
+UI_LOG_FILE = LOGS_DIR / "ui.log"
+COMFY_PID_FILE = LOGS_DIR / "comfyui.pid"
+UI_PID_FILE = LOGS_DIR / "ui.pid"
 COMFY_DIR = RUNTIME_DIR / "ComfyUI"
 
 SERVER_HOST = os.environ.get("LPCC_HOST", "127.0.0.1")
@@ -76,6 +81,7 @@ def ensure_runtime_dirs() -> None:
     (OUTPUT_DIR / "3d").mkdir(parents=True, exist_ok=True)
     (OUTPUT_DIR / "uploads").mkdir(parents=True, exist_ok=True)
     SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def build_character_prompt(

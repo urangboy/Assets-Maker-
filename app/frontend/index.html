@@ -38,6 +38,7 @@
       <div class="status-cluster">
         <div class="hw-pill" id="hwBadge" title="Detected local graphics card">Detecting GPU...</div>
         <div class="engine-pill" id="engineBadge">Checking ComfyUI...</div>
+        <button class="btn-secondary btn-sm hidden" id="restartComfyBtn" type="button">Restart ComfyUI</button>
         <button class="btn-secondary btn-sm" id="openModelsBtn" type="button">Models &amp; Quality</button>
       </div>
     </header>
@@ -48,6 +49,20 @@
       <button class="tab-btn" data-tab="viewer3d" role="tab" aria-selected="false" id="tab3dBtn">3D + Rig Viewer</button>
       <button class="tab-btn" data-tab="history" role="tab" aria-selected="false" id="tabHistoryBtn">History Gallery</button>
     </nav>
+
+    <section id="comfyOfflinePanel" class="comfy-offline-panel hidden" role="status" aria-live="polite">
+      <div class="comfy-offline-head">
+        <div>
+          <strong>ComfyUI is offline</strong>
+          <span class="comfy-log-path">Last 10 lines of <code>logs/comfyui.log</code></span>
+        </div>
+        <div class="comfy-offline-actions">
+          <button class="btn-secondary btn-sm" id="refreshComfyStatusBtn" type="button">Refresh Status</button>
+          <button class="btn-primary btn-sm" id="restartComfyPanelBtn" type="button">Restart ComfyUI</button>
+        </div>
+      </div>
+      <pre id="comfyLogTail" class="comfy-log-tail">No log output yet. Run start.bat or click Restart ComfyUI.</pre>
+    </section>
 
     <div id="globalAlert" class="alert-banner hidden" role="status"></div>
 
