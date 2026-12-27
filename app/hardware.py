@@ -287,3 +287,19 @@ def format_oom_message(failed_tier: str, next_tier: str | None) -> str:
         "GPU memory full even at the lowest setting. Try closing other GPU apps (games/browsers) "
         "or lowering output resolution in Settings."
     )
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Hardware detection helper")
+    parser.add_argument("--vram-flag", action="store_true", help="Print only the ComfyUI VRAM flag")
+    args = parser.parse_args()
+    profile = detect_hardware()
+    if args.vram_flag:
+        print(profile.comfy_vram_mode)
+    else:
+        import json
+
+        print(json.dumps(profile.to_dict(), indent=2))
+

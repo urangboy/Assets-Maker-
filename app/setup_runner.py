@@ -31,7 +31,7 @@ def write_extra_model_paths_yaml() -> Path:
     yaml_path = COMFY_DIR / "extra_model_paths.yaml"
     base_str = str(ROOT_DIR.resolve()).replace("\\", "/")
     content = f"""lowpoly_character_creator:
-    base_path: {base_str}
+    base_path: "{base_str}"
     is_default: true
     checkpoints: models/checkpoints/
     loras: models/loras/

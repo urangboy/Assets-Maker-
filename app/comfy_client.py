@@ -76,7 +76,10 @@ class ComfyClient:
                 payload = resp.json()
                 return payload["name"]
         except httpx.HTTPError as exc:
-            raise ComfyUIUnavailableError(f"Could not upload image to ComfyUI: {exc}") from exc
+            raise ComfyUIUnavailableError(
+                f"Could not upload image to ComfyUI ({self.base_url}): {exc}. "
+                "ComfyUI appears offline — click 'Restart ComfyUI' or check logs/comfyui.log."
+            ) from exc
 
     async def run_workflow(
         self,

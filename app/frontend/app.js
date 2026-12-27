@@ -165,6 +165,98 @@ function renderModelsModal() {
   });
 }
 
+let comfyPollTimer = null;
+let comfyRestarting = false;
+
+function scheduleComfyPoll(delayMs) {
+  clearTimeout(comfyPollTimer);
+  comfyPollTimer = setTimeout(() => {
+    refreshState().catch(() => {});
+  }, delayMs);
+}
+
+function renderComfyOfflinePanel(s) {
+  const panel = $('comfyOfflinePanel');
+  const tailEl = $('comfyLogTail');
+  const hdrRestartBtn = $('restartComfyBtn');
+  if (!panel || !tailEl || !hdrRestartBtn) return;
+
+  if (s.comfy_running) {
+    comfyRestarting = false;
+    panel.classList.add('hidden');
+    hdrRestartBtn.classList.add('hidden');
+    clearTimeout(comfyPollTimer);
+    return;
+  }
+
+  hdrRestartBtn.classList.remove('hidden');
+  hdrRestartBtn.disabled = comfyRestarting;
+  $('restartComfyPanelBtn').disabled = comfyRestarting;
+  panel.classList.remove('hidden');
+
+  const lines = Array.isArray(s.comfy_log_tail) ? s.comfy_log_tail : [];
+  if (lines.length > 0) {
+    tailEl.textContent = lines.slice(-10).join('\n');
+  } else {
+    tailEl.textContent =
+      'No log lines yet in logs/comfyui.log. Click "Restart ComfyUI" or run start.bat to launch it.';
+  }
+}
+
+async function restartComfyUI() {
+  if (comfyRestarting) return;
+  comfyRestarting = true;
+  const eng = $('engineBadge');
+  eng.textContent = 'Starting ComfyUI...';
+  eng.className = 'engine-pill offline';
+  $('restartComfyBtn').disabled = true;
+  $('restartComfyPanelBtn').disabled = true;
+  showAlert('Restarting ComfyUI in a visible console window. Streaming logs to logs/comfyui.log...', 'info');
+
+  try {
+    await fetchJSON('/api/comfy/restart', { method: 'POST' });
+  } catch (err) {
+    comfyRestarting = false;
+    $('restartComfyBtn').disabled = false;
+    $('restartComfyPanelBtn').disabled = false;
+    showAlert(err.message, 'error');
+    return;
+  }
+
+  let attempts = 0;
+  const pollRestart = async () => {
+    attempts += 1;
+    try {
+      const s = await fetchJSON('/api/state');
+      state.appState = s;
+      if (s.comfy_running) {
+        comfyRestarting = false;
+        eng.textContent = 'ComfyUI Online';
+        eng.className = 'engine-pill online';
+        renderComfyOfflinePanel(s);
+        showAlert('ComfyUI is Online and ready!', 'info');
+        return;
+      }
+      renderComfyOfflinePanel(s);
+    } catch {
+      // Keep polling briefly while server responds
+    }
+    if (attempts < 45) {
+      clearTimeout(comfyPollTimer);
+      comfyPollTimer = setTimeout(pollRestart, 2000);
+    } else {
+      comfyRestarting = false;
+      $('restartComfyBtn').disabled = false;
+      $('restartComfyPanelBtn').disabled = false;
+      eng.textContent = 'ComfyUI Offline';
+      eng.className = 'engine-pill offline';
+      showAlert('ComfyUI did not come online within 90s. Inspect logs/comfyui.log above.', 'error');
+    }
+  };
+  clearTimeout(comfyPollTimer);
+  comfyPollTimer = setTimeout(pollRestart, 1500);
+}
+
 async function refreshState() {
   const s = await fetchJSON('/api/state');
   state.appState = s;
@@ -176,14 +268,19 @@ async function refreshState() {
 
   const eng = $('engineBadge');
   if (s.comfy_running) {
-    eng.textContent = 'ComfyUI Ready';
+    eng.textContent = 'ComfyUI Online';
     eng.className = 'engine-pill online';
   } else {
-    eng.textContent = 'ComfyUI Offline (Run start.bat)';
+    eng.textContent = comfyRestarting ? 'Starting ComfyUI...' : 'ComfyUI Offline';
     eng.className = 'engine-pill offline';
   }
 
+  renderComfyOfflinePanel(s);
   populateTiers();
+
+  if (!s.comfy_running && !comfyRestarting) {
+    scheduleComfyPoll(5000);
+  }
 }
 
 async function startDownload(tierType, tierId) {
@@ -549,6 +646,11 @@ function wireEvents() {
   $('cancelDownloadBtn').addEventListener('click', () => fetchJSON('/api/models/cancel', { method: 'POST' }));
   $('openModelsBtn').addEventListener('click', () => $('modelsModal').showModal());
   $('closeModelsBtn').addEventListener('click', () => $('modelsModal').close());
+  $('restartComfyBtn')?.addEventListener('click', restartComfyUI);
+  $('restartComfyPanelBtn')?.addEventListener('click', restartComfyUI);
+  $('refreshComfyStatusBtn')?.addEventListener('click', () => {
+    refreshState().catch((err) => showAlert(err.message, 'error'));
+  });
 
   $('charFileInput').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
