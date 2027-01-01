@@ -64,11 +64,29 @@ class ModelDownloader:
         return self.progress.status == "downloading"
 
     @staticmethod
+    def _safe_replace(src: Path, dst: Path, retries: int = 6, delay_sec: float = 0.5) -> None:
+        """Replace dst with src, retrying briefly for Windows AV/indexer transient locks."""
+        last_exc: Exception | None = None
+        for attempt in range(retries):
+            try:
+                src.replace(dst)
+                return
+            except PermissionError as exc:
+                last_exc = exc
+                if attempt + 1 < retries:
+                    time.sleep(delay_sec * (attempt + 1))
+                else:
+                    raise
+        if last_exc is not None:
+            raise last_exc
+
+    @staticmethod
     def download_single_artifact(
         artifact: ModelArtifact,
         on_chunk: Callable[[int, int], None] | None = None,
         cancel_event: threading.Event | None = None,
-        timeout_sec: float = 60.0,
+        timeout_sec: float = 120.0,
+        max_retries: int = 3,
     ) -> Path:
         target = artifact.local_path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -78,44 +96,66 @@ class ModelDownloader:
             return target
 
         part_path = target.with_suffix(target.suffix + ".part")
-        existing = part_path.stat().st_size if part_path.exists() else 0
+        timeout_cfg = httpx.Timeout(connect=30.0, read=timeout_sec, write=60.0, pool=30.0)
+        last_exc: Exception | None = None
 
-        headers = {"User-Agent": "LowPolyCharacterCreator/1.0"}
-        if existing > 0:
-            headers["Range"] = f"bytes={existing}-"
+        for attempt in range(1, max_retries + 1):
+            if cancel_event and cancel_event.is_set():
+                raise InterruptedError("Download paused by user. Progress saved for resume.")
+            try:
+                existing = part_path.stat().st_size if part_path.exists() else 0
+                headers = {"User-Agent": "LowPolyCharacterCreator/1.0"}
+                if existing > 0:
+                    headers["Range"] = f"bytes={existing}-"
 
-        with httpx.Client(follow_redirects=True, timeout=timeout_sec) as client:
-            with client.stream("GET", artifact.url, headers=headers) as resp:
-                # If server ignores Range and sends 200 instead of 206, restart cleanly
-                if resp.status_code == 200 and existing > 0:
-                    existing = 0
-                    mode = "wb"
-                elif resp.status_code == 206:
-                    mode = "ab"
-                elif resp.status_code == 416 and existing > 0:
-                    # Already fully downloaded in .part
-                    part_path.replace(target)
-                    if on_chunk:
-                        on_chunk(target.stat().st_size, target.stat().st_size)
-                    return target
-                else:
-                    resp.raise_for_status()
-                    mode = "wb"
+                with httpx.Client(follow_redirects=True, timeout=timeout_cfg) as client:
+                    with client.stream("GET", artifact.url, headers=headers) as resp:
+                        # If server ignores Range and sends 200 instead of 206, restart cleanly
+                        if resp.status_code == 200 and existing > 0:
+                            existing = 0
+                            mode = "wb"
+                        elif resp.status_code == 206:
+                            mode = "ab"
+                        elif resp.status_code == 416 and existing > 0:
+                            # Already fully downloaded in .part
+                            ModelDownloader._safe_replace(part_path, target)
+                            if on_chunk:
+                                on_chunk(target.stat().st_size, target.stat().st_size)
+                            return target
+                        else:
+                            resp.raise_for_status()
+                            mode = "wb"
 
-                content_len = int(resp.headers.get("Content-Length") or 0)
-                total_expected = existing + content_len if content_len > 0 else artifact.size_bytes
-                written = existing
+                        content_len = int(resp.headers.get("Content-Length") or 0)
+                        total_expected = existing + content_len if content_len > 0 else artifact.size_bytes
+                        written = existing
 
-                with open(part_path, mode) as fh:
-                    for chunk in resp.iter_bytes(chunk_size=1024 * 512):
-                        if cancel_event and cancel_event.is_set():
-                            raise InterruptedError("Download paused by user. Progress saved for resume.")
-                        fh.write(chunk)
-                        written += len(chunk)
-                        if on_chunk:
-                            on_chunk(written, total_expected)
+                        with open(part_path, mode) as fh:
+                            for chunk in resp.iter_bytes(chunk_size=1024 * 512):
+                                if cancel_event and cancel_event.is_set():
+                                    raise InterruptedError("Download paused by user. Progress saved for resume.")
+                                fh.write(chunk)
+                                written += len(chunk)
+                                if on_chunk:
+                                    on_chunk(written, total_expected)
 
-        part_path.replace(target)
+                ModelDownloader._safe_replace(part_path, target)
+                return target
+            except InterruptedError:
+                raise
+            except (httpx.HTTPError, TimeoutError, OSError) as exc:
+                last_exc = exc
+                # Do not retry permanent 4xx client errors (except 408/429)
+                if isinstance(exc, httpx.HTTPStatusError):
+                    code = exc.response.status_code
+                    if 400 <= code < 500 and code not in (408, 429):
+                        raise
+                if attempt >= max_retries:
+                    raise
+                time.sleep(min(8.0, 2.0 ** attempt))
+
+        if last_exc is not None:
+            raise last_exc
         return target
 
     def download_artifacts(
