@@ -16,6 +16,7 @@ SAMPLES_DIR = ASSETS_DIR / "samples"
 LOGS_DIR = Path(os.environ.get("LPCC_LOGS_DIR", ROOT_DIR / "logs"))
 COMFY_LOG_FILE = LOGS_DIR / "comfyui.log"
 UI_LOG_FILE = LOGS_DIR / "ui.log"
+SETUP_LOG_FILE = LOGS_DIR / "setup.log"
 COMFY_PID_FILE = LOGS_DIR / "comfyui.pid"
 UI_PID_FILE = LOGS_DIR / "ui.pid"
 COMFY_DIR = RUNTIME_DIR / "ComfyUI"
